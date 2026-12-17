@@ -61,7 +61,8 @@ async def trigger_loading_animation(user_id: str, loading_seconds: int = 10) -> 
     }
     try:
         async with httpx.AsyncClient(timeout=3.0) as http_client:
-            await http_client.post(url, headers=headers, json=payload)
+            res = await http_client.post(url, headers=headers, json=payload)
+            print(f"Loading animation status: {res.status_code}, body: {res.text}")
     except Exception as exc:
         print(f"Loading animation error: {exc}")
 
