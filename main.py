@@ -45,6 +45,27 @@ def verify_signature(body: bytes, signature: str) -> bool:
     return hmac.compare_digest(expected, signature)
 
 
+async def trigger_loading_animation(user_id: str, loading_seconds: int = 10) -> None:
+    if not user_id or user_id == "unknown_user" or not LINE_CHANNEL_ACCESS_TOKEN:
+        return
+
+    clamped_seconds = max(5, min(60, round(loading_seconds / 5) * 5))
+    url = "https://api.line.me/v2/bot/chat/loading/start"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}",
+    }
+    payload = {
+        "chatId": user_id,
+        "loadingSeconds": clamped_seconds,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as http_client:
+            await http_client.post(url, headers=headers, json=payload)
+    except Exception as exc:
+        print(f"Loading animation error: {exc}")
+
+
 async def reply_line_message(reply_token: str, text: str):
     url = "https://api.line.me/v2/bot/message/reply"
     headers = {
@@ -88,22 +109,23 @@ JSON 欄位：
 """
 
     response = client.chat.completions.create(
-            model="gemini-3.5-flash-lite",
-            temperature=0,
-            messages=[
-                {
-                    "role": "system",
-                    "content": system_prompt + "\n重要：只能輸出純 JSON 字串，不要加上 ```json 或任何多餘文字。",
-                },
-                {"role": "user", "content": message_text},
-            ],
-        )
+        model="gemini-3.5-flash-lite",
+        temperature=0,
+        messages=[
+            {
+                "role": "system",
+                "content": system_prompt + "\n重要：只能輸出純 JSON 字串，不要加上 ```json 或任何多餘文字。",
+            },
+            {"role": "user", "content": message_text},
+        ],
+    )
     content = (response.choices[0].message.content or "{}").strip()
     if content.startswith("```"):
-            content = content.strip("`")
-            if content.lower().startswith("json"):
-                content = content[4:].strip()
-    return json.loads(content)  
+        content = content.strip("`")
+        if content.lower().startswith("json"):
+            content = content[4:].strip()
+    return json.loads(content)
+
 
 def handle_agent_turn(user_id: str, text: str) -> str:
     ensure_user(user_id)
@@ -207,6 +229,7 @@ async def webhook(request: Request):
             reply_token = event["replyToken"]
             user_text = event["message"]["text"]
 
+            await trigger_loading_animation(user_id, loading_seconds=10)
             reply_text = handle_agent_turn(user_id, user_text)
             await reply_line_message(reply_token, reply_text)
 
